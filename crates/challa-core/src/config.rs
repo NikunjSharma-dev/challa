@@ -102,8 +102,8 @@ impl Config {
             return Ok(Self::default());
         }
         let text = std::fs::read_to_string(&path)?;
-        let cfg: Config = toml::from_str(&text)
-            .map_err(|e| Error::Config(format!("{}: {e}", path.display())))?;
+        let cfg: Config =
+            toml::from_str(&text).map_err(|e| Error::Config(format!("{}: {e}", path.display())))?;
         cfg.validate()?;
         Ok(cfg)
     }
@@ -124,7 +124,9 @@ impl Config {
             }
             if let Source::Command { command } = &def.source {
                 if command.is_empty() {
-                    return Err(Error::Config(format!("secret '{name}' has an empty command")));
+                    return Err(Error::Config(format!(
+                        "secret '{name}' has an empty command"
+                    )));
                 }
             }
         }

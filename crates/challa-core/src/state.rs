@@ -86,7 +86,10 @@ impl Store {
     }
 
     /// Run `f` with the lock held. State is saved only if `f` succeeds.
-    pub fn with_lock<T>(&self, f: impl FnOnce(&mut State, &mut AuditLog) -> Result<T>) -> Result<T> {
+    pub fn with_lock<T>(
+        &self,
+        f: impl FnOnce(&mut State, &mut AuditLog) -> Result<T>,
+    ) -> Result<T> {
         let lock = std::fs::OpenOptions::new()
             .create(true)
             .truncate(false)

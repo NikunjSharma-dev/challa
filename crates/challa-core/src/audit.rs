@@ -73,7 +73,10 @@ impl AuditLog {
         e.hash = e.compute_hash();
         let mut line = serde_json::to_string(&e)?;
         line.push('\n');
-        let mut f = OpenOptions::new().create(true).append(true).open(&self.path)?;
+        let mut f = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.path)?;
         f.write_all(line.as_bytes())?;
         f.sync_data()?;
         self.seq = e.seq;
@@ -122,7 +125,10 @@ pub fn verify(path: &Path) -> Result<usize> {
     for (i, e) in entries.iter().enumerate() {
         let n = i as u64 + 1;
         if e.seq != n {
-            return Err(Error::Audit(format!("entry {n}: sequence number is {}", e.seq)));
+            return Err(Error::Audit(format!(
+                "entry {n}: sequence number is {}",
+                e.seq
+            )));
         }
         if e.prev != prev {
             return Err(Error::Audit(format!("entry {n}: chain is broken")));
@@ -144,7 +150,8 @@ mod tests {
         let path = dir.path().join("audit.log");
         for i in 0..n {
             let mut log = AuditLog::open(path.clone()).unwrap();
-            log.append("ev", "agent", "SECRET", &format!("req_{i}"), "detail").unwrap();
+            log.append("ev", "agent", "SECRET", &format!("req_{i}"), "detail")
+                .unwrap();
         }
         (dir, path)
     }
@@ -167,7 +174,12 @@ mod tests {
     fn deleting_a_middle_entry_is_detected() {
         let (_d, path) = log_with(4);
         let text = std::fs::read_to_string(&path).unwrap();
-        let kept: Vec<_> = text.lines().enumerate().filter(|(i, _)| *i != 1).map(|(_, l)| l).collect();
+        let kept: Vec<_> = text
+            .lines()
+            .enumerate()
+            .filter(|(i, _)| *i != 1)
+            .map(|(_, l)| l)
+            .collect();
         std::fs::write(&path, kept.join("\n") + "\n").unwrap();
         assert!(verify(&path).is_err());
     }

@@ -77,7 +77,11 @@ fn str_arg<'a>(a: &'a Value, k: &str) -> Option<&'a str> {
 }
 
 fn scope_arg(a: &Value) -> Scope {
-    if str_arg(a, "scope") == Some("ttl") { Scope::Ttl } else { Scope::Once }
+    if str_arg(a, "scope") == Some("ttl") {
+        Scope::Ttl
+    } else {
+        Scope::Once
+    }
 }
 
 fn call(b: &Broker, agent: &str, name: &str, a: &Value) -> Result<Value, Error> {
@@ -93,16 +97,26 @@ fn call(b: &Broker, agent: &str, name: &str, a: &Value) -> Result<Value, Error> 
             Ok(text(serde_json::to_string_pretty(&list)?, false))
         }
         "request_access" => {
-            let secret = str_arg(a, "secret").ok_or_else(|| Error::Config("secret is required".into()))?;
+            let secret =
+                str_arg(a, "secret").ok_or_else(|| Error::Config("secret is required".into()))?;
             let reason = str_arg(a, "reason").unwrap_or("");
-            let r = b.request(agent, secret, reason, scope_arg(a), a.get("ttl_secs").and_then(Value::as_u64))?;
+            let r = b.request(
+                agent,
+                secret,
+                reason,
+                scope_arg(a),
+                a.get("ttl_secs").and_then(Value::as_u64),
+            )?;
             Ok(text(serde_json::to_string_pretty(&describe(&r))?, false))
         }
         "check_request" => {
-            let id = str_arg(a, "request_id").ok_or_else(|| Error::Config("request_id is required".into()))?;
+            let id = str_arg(a, "request_id")
+                .ok_or_else(|| Error::Config("request_id is required".into()))?;
             let r = b.get(id)?;
             if r.agent != agent {
-                return Err(Error::Denied("this request belongs to another agent".into()));
+                return Err(Error::Denied(
+                    "this request belongs to another agent".into(),
+                ));
             }
             Ok(text(serde_json::to_string_pretty(&describe(&r))?, false))
         }
@@ -110,22 +124,40 @@ fn call(b: &Broker, agent: &str, name: &str, a: &Value) -> Result<Value, Error> 
             let command: Vec<String> = a
                 .get("command")
                 .and_then(Value::as_array)
-                .map(|v| v.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+                .map(|v| {
+                    v.iter()
+                        .filter_map(|x| x.as_str().map(String::from))
+                        .collect()
+                })
                 .unwrap_or_default();
             let id = match str_arg(a, "request_id") {
                 Some(id) => id.to_string(),
                 None => {
-                    let secret = str_arg(a, "secret").ok_or_else(|| Error::Config("secret or request_id is required".into()))?;
+                    let secret = str_arg(a, "secret")
+                        .ok_or_else(|| Error::Config("secret or request_id is required".into()))?;
                     let reason = str_arg(a, "reason").unwrap_or("");
-                    b.request(agent, secret, reason, scope_arg(a), a.get("ttl_secs").and_then(Value::as_u64))?.id
+                    b.request(
+                        agent,
+                        secret,
+                        reason,
+                        scope_arg(a),
+                        a.get("ttl_secs").and_then(Value::as_u64),
+                    )?
+                    .id
                 }
             };
             let mut r = b.get(&id)?;
             if r.agent != agent {
-                return Err(Error::Denied("this request belongs to another agent".into()));
+                return Err(Error::Denied(
+                    "this request belongs to another agent".into(),
+                ));
             }
             if r.status == Status::Pending {
-                let wait = a.get("wait_secs").and_then(Value::as_u64).unwrap_or(60).min(600);
+                let wait = a
+                    .get("wait_secs")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(60)
+                    .min(600);
                 match b.wait_for_decision(&id, Duration::from_secs(wait)) {
                     Ok(done) => r = done,
                     Err(Error::Timeout) => {
@@ -141,12 +173,30 @@ fn call(b: &Broker, agent: &str, name: &str, a: &Value) -> Result<Value, Error> 
             }
             if r.status != Status::Approved {
                 return Ok(text(
-                    format!("Request {id} is {}{}", r.status.as_str(), if r.note.is_empty() { String::new() } else { format!(": {}", r.note) }),
+                    format!(
+                        "Request {id} is {}{}",
+                        r.status.as_str(),
+                        if r.note.is_empty() {
+                            String::new()
+                        } else {
+                            format!(": {}", r.note)
+                        }
+                    ),
                     true,
                 ));
             }
-            let timeout = a.get("timeout_secs").and_then(Value::as_u64).unwrap_or(120).min(900);
-            let out = b.run(&id, agent, &command, str_arg(a, "env_name"), Duration::from_secs(timeout))?;
+            let timeout = a
+                .get("timeout_secs")
+                .and_then(Value::as_u64)
+                .unwrap_or(120)
+                .min(900);
+            let out = b.run(
+                &id,
+                agent,
+                &command,
+                str_arg(a, "env_name"),
+                Duration::from_secs(timeout),
+            )?;
             let body = json!({
                 "request_id": id,
                 "exit_code": out.exit_code,
@@ -155,7 +205,10 @@ fn call(b: &Broker, agent: &str, name: &str, a: &Value) -> Result<Value, Error> 
                 "stdout": out.stdout,
                 "stderr": out.stderr,
             });
-            Ok(text(serde_json::to_string_pretty(&body)?, out.exit_code != Some(0)))
+            Ok(text(
+                serde_json::to_string_pretty(&body)?,
+                out.exit_code != Some(0),
+            ))
         }
         other => Err(Error::NotFound(format!("tool '{other}'"))),
     }
@@ -179,7 +232,10 @@ pub fn serve(broker: Broker, agent: String) -> Result<()> {
         let msg: Value = match serde_json::from_str(&line) {
             Ok(v) => v,
             Err(e) => {
-                write_line(&mut out, &json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": format!("parse error: {e}")}}))?;
+                write_line(
+                    &mut out,
+                    &json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": format!("parse error: {e}")}}),
+                )?;
                 continue;
             }
         };
@@ -210,7 +266,9 @@ pub fn serve(broker: Broker, agent: String) -> Result<()> {
         if let (Some(res), Some(id)) = (result, id) {
             let reply = match res {
                 Ok(v) => json!({"jsonrpc": "2.0", "id": id, "result": v}),
-                Err((code, message)) => json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}}),
+                Err((code, message)) => {
+                    json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}})
+                }
             };
             write_line(&mut out, &reply)?;
         }

@@ -175,11 +175,24 @@ fn real_main() -> Result<()> {
     let cli = Cli::parse();
     match cli.cmd {
         Cmd::Init => init(),
-        Cmd::Add { name, env_file, key, env, description, approval, allow, cmd } => {
-            add(name, env_file, key, env, description, approval, allow, cmd)
-        }
+        Cmd::Add {
+            name,
+            env_file,
+            key,
+            env,
+            description,
+            approval,
+            allow,
+            cmd,
+        } => add(name, env_file, key, env, description, approval, allow, cmd),
         Cmd::Secrets => secrets(),
-        Cmd::Request { secret, agent, reason, scope, ttl } => {
+        Cmd::Request {
+            secret,
+            agent,
+            reason,
+            scope,
+            ttl,
+        } => {
             let r = broker()?.request(&agent, &secret, &reason, scope.into(), ttl)?;
             print_request(&r);
             if r.status == Status::Pending {
@@ -200,9 +213,20 @@ fn real_main() -> Result<()> {
             println!("revoked {} ({} -> {})", r.id, r.agent, r.secret);
             Ok(())
         }
-        Cmd::Run { agent, secret, request, reason, env, scope, ttl, wait, timeout, command } => {
-            run(agent, secret, request, reason, env, scope, ttl, wait, timeout, command)
-        }
+        Cmd::Run {
+            agent,
+            secret,
+            request,
+            reason,
+            env,
+            scope,
+            ttl,
+            wait,
+            timeout,
+            command,
+        } => run(
+            agent, secret, request, reason, env, scope, ttl, wait, timeout, command,
+        ),
         Cmd::Audit { sub } => audit_cmd(sub),
         Cmd::Mcp { agent } => mcp::serve(broker()?, agent),
     }
@@ -245,7 +269,10 @@ fn add(
         (Some(path), None, true) => {
             let path = std::fs::canonicalize(&path)
                 .with_context(|| format!("cannot find {}", path.display()))?;
-            Source::EnvFile { path: path.to_string_lossy().to_string(), key: key.unwrap_or_else(|| name.clone()) }
+            Source::EnvFile {
+                path: path.to_string_lossy().to_string(),
+                key: key.unwrap_or_else(|| name.clone()),
+            }
         }
         (None, Some(var), true) => Source::Env { var },
         (None, None, false) => Source::Command { command: cmd },
@@ -258,7 +285,15 @@ fn add(
         ApprovalArg::Auto => Approval::Auto,
         ApprovalArg::Deny => Approval::Deny,
     };
-    cfg.secrets.insert(name.clone(), SecretDef { description, approval, allowed_commands: allow, source });
+    cfg.secrets.insert(
+        name.clone(),
+        SecretDef {
+            description,
+            approval,
+            allowed_commands: allow,
+            source,
+        },
+    );
     cfg.validate()?;
     cfg.save(&home)?;
     println!("added {name}");
@@ -288,7 +323,10 @@ fn secrets() -> Result<()> {
 
 fn print_request(r: &Request) {
     let at = now();
-    let left = r.expires_at.map(|e| fmt_duration(e.saturating_sub(at))).unwrap_or_else(|| "-".into());
+    let left = r
+        .expires_at
+        .map(|e| fmt_duration(e.saturating_sub(at)))
+        .unwrap_or_else(|| "-".into());
     println!(
         "{}  {:<9} {:<14} -> {:<22} {:<5} expires={}",
         r.id,
@@ -310,7 +348,8 @@ fn list(all: bool, only_pending: bool) -> Result<()> {
     let at = now();
     let mut shown = 0;
     for r in broker()?.list()? {
-        let live = matches!(r.status, Status::Pending) || (r.status == Status::Approved && !r.is_expired(at));
+        let live = matches!(r.status, Status::Pending)
+            || (r.status == Status::Approved && !r.is_expired(at));
         if (only_pending && r.status != Status::Pending) || (!all && !only_pending && !live) {
             continue;
         }
@@ -326,7 +365,9 @@ fn list(all: bool, only_pending: bool) -> Result<()> {
 fn approve(id: &str, ttl: Option<u64>, yes: bool) -> Result<()> {
     // Approval is a human decision. Requiring a terminal stops an agent that only has a
     // non-interactive shell from approving its own request.
-    if !std::io::stdin().is_terminal() && std::env::var("CHALLA_ALLOW_NONINTERACTIVE_APPROVE").as_deref() != Ok("1") {
+    if !std::io::stdin().is_terminal()
+        && std::env::var("CHALLA_ALLOW_NONINTERACTIVE_APPROVE").as_deref() != Ok("1")
+    {
         bail!("approval needs an interactive terminal");
     }
     let b = broker()?;
@@ -372,13 +413,30 @@ fn run(
         r = b.wait_for_decision(&id, Duration::from_secs(wait))?;
     }
     if r.status != Status::Approved {
-        bail!("request {id} is {}{}", r.status.as_str(), if r.note.is_empty() { String::new() } else { format!(": {}", r.note) });
+        bail!(
+            "request {id} is {}{}",
+            r.status.as_str(),
+            if r.note.is_empty() {
+                String::new()
+            } else {
+                format!(": {}", r.note)
+            }
+        );
     }
-    let out = b.run(&id, &agent, &command, env.as_deref(), Duration::from_secs(timeout))?;
+    let out = b.run(
+        &id,
+        &agent,
+        &command,
+        env.as_deref(),
+        Duration::from_secs(timeout),
+    )?;
     print!("{}", out.stdout);
     eprint!("{}", out.stderr);
     if out.redactions > 0 {
-        eprintln!("challa: masked the secret {} time(s) in the output", out.redactions);
+        eprintln!(
+            "challa: masked the secret {} time(s) in the output",
+            out.redactions
+        );
     }
     if out.timed_out {
         eprintln!("challa: command timed out after {timeout}s");

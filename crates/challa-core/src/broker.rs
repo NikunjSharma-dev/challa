@@ -71,7 +71,10 @@ fn exe_name(cmd: &str) -> String {
 
 fn command_allowed(def: &SecretDef, cmd: &str) -> bool {
     def.allowed_commands.is_empty()
-        || def.allowed_commands.iter().any(|a| exe_name(a) == exe_name(cmd))
+        || def
+            .allowed_commands
+            .iter()
+            .any(|a| exe_name(a) == exe_name(cmd))
 }
 
 impl Broker {
@@ -81,7 +84,10 @@ impl Broker {
     }
 
     pub fn with_config(home: Home, config: Config) -> Result<Self> {
-        Ok(Self { store: Store::new(home)?, config })
+        Ok(Self {
+            store: Store::new(home)?,
+            config,
+        })
     }
 
     fn def(&self, secret: &str) -> Result<&SecretDef> {
@@ -167,14 +173,25 @@ impl Broker {
                 .find(|r| r.id == id)
                 .ok_or_else(|| Error::NotFound(format!("request '{id}'")))?;
             if r.status != Status::Pending {
-                return Err(Error::Denied(format!("request {id} is already {}", r.status.as_str())));
+                return Err(Error::Denied(format!(
+                    "request {id} is already {}",
+                    r.status.as_str()
+                )));
             }
             let ttl = ttl.unwrap_or(r.ttl_secs);
             if ttl == 0 || ttl > max {
-                return Err(Error::Denied(format!("ttl {ttl}s is outside the policy limit of {max}s")));
+                return Err(Error::Denied(format!(
+                    "ttl {ttl}s is outside the policy limit of {max}s"
+                )));
             }
             approve_in_place(r, now(), ttl);
-            audit.append("approved", &r.agent, &r.secret, &r.id, &format!("ttl {ttl}s"))?;
+            audit.append(
+                "approved",
+                &r.agent,
+                &r.secret,
+                &r.id,
+                &format!("ttl {ttl}s"),
+            )?;
             Ok(r.clone())
         })
     }
@@ -187,7 +204,10 @@ impl Broker {
                 .find(|r| r.id == id)
                 .ok_or_else(|| Error::NotFound(format!("request '{id}'")))?;
             if r.status != Status::Pending {
-                return Err(Error::Denied(format!("request {id} is already {}", r.status.as_str())));
+                return Err(Error::Denied(format!(
+                    "request {id} is already {}",
+                    r.status.as_str()
+                )));
             }
             deny_in_place(r, now(), "denied by a human");
             audit.append("denied", &r.agent, &r.secret, &r.id, "")?;
@@ -204,7 +224,10 @@ impl Broker {
                 .find(|r| r.id == id)
                 .ok_or_else(|| Error::NotFound(format!("request '{id}'")))?;
             if !matches!(r.status, Status::Pending | Status::Approved) {
-                return Err(Error::Denied(format!("request {id} is already {}", r.status.as_str())));
+                return Err(Error::Denied(format!(
+                    "request {id} is already {}",
+                    r.status.as_str()
+                )));
             }
             r.status = Status::Revoked;
             r.decided_at = Some(now());
@@ -270,7 +293,10 @@ impl Broker {
                 return rejected(audit, r, "grant has expired");
             }
             if !command_allowed(def, &program) {
-                let why = format!("'{}' is not an allowed command for this secret", exe_name(&program));
+                let why = format!(
+                    "'{}' is not an allowed command for this secret",
+                    exe_name(&program)
+                );
                 return rejected(audit, r, &why);
             }
             if r.uses == 0 {
@@ -280,7 +306,13 @@ impl Broker {
             if r.uses == 0 {
                 r.status = Status::Consumed;
             }
-            audit.append("grant_used", &r.agent, &r.secret, &r.id, &exe_name(&program))?;
+            audit.append(
+                "grant_used",
+                &r.agent,
+                &r.secret,
+                &r.id,
+                &exe_name(&program),
+            )?;
             Ok(r.clone())
         })?;
 
@@ -294,7 +326,9 @@ impl Broker {
         };
         let var = env_name.unwrap_or(&request.secret);
         if !valid_env_name(var) {
-            return Err(Error::Config(format!("'{var}' is not a valid environment variable name")));
+            return Err(Error::Config(format!(
+                "'{var}' is not a valid environment variable name"
+            )));
         }
 
         let (exit_code, out, err, timed_out) = exec_capture(command, var, &value, timeout)?;
@@ -308,7 +342,13 @@ impl Broker {
             &request,
             &format!("exit={exit_code:?} redactions={redactions} timed_out={timed_out}"),
         )?;
-        Ok(RunOutput { exit_code, stdout, stderr, redactions, timed_out })
+        Ok(RunOutput {
+            exit_code,
+            stdout,
+            stderr,
+            redactions,
+            timed_out,
+        })
     }
 }
 
@@ -403,7 +443,10 @@ mod tests {
                 },
             },
         );
-        let cfg = Config { policy: Policy::default(), secrets };
+        let cfg = Config {
+            policy: Policy::default(),
+            secrets,
+        };
         let broker = Broker::with_config(Home::at(dir.path().join("home")), cfg).unwrap();
         (dir, broker)
     }
@@ -411,16 +454,38 @@ mod tests {
     #[test]
     fn ask_then_approve_then_run_redacts_the_secret() {
         let (_d, b) = setup(Approval::Ask, &[]);
-        let r = b.request("bot", "TOKEN", "test", Scope::Once, None).unwrap();
+        let r = b
+            .request("bot", "TOKEN", "test", Scope::Once, None)
+            .unwrap();
         assert_eq!(r.status, Status::Pending);
         // not usable until approved
-        assert!(b.run(&r.id, "bot", &echo_env("TOKEN"), None, Duration::from_secs(10)).is_err());
+        assert!(b
+            .run(
+                &r.id,
+                "bot",
+                &echo_env("TOKEN"),
+                None,
+                Duration::from_secs(10)
+            )
+            .is_err());
         b.approve(&r.id, None).unwrap();
-        let out = b.run(&r.id, "bot", &echo_env("TOKEN"), None, Duration::from_secs(10)).unwrap();
-        assert!(out.stdout.contains("[REDACTED:TOKEN]"), "got: {}", out.stdout);
+        let out = b
+            .run(
+                &r.id,
+                "bot",
+                &echo_env("TOKEN"),
+                None,
+                Duration::from_secs(10),
+            )
+            .unwrap();
+        assert!(
+            out.stdout.contains("[REDACTED:TOKEN]"),
+            "got: {}",
+            out.stdout
+        );
         assert!(!out.stdout.contains(SECRET));
         assert!(out.redactions >= 1);
-        assert_eq!(crate::audit::verify(&b.store.home().audit_path()).unwrap() > 3, true);
+        assert!(crate::audit::verify(&b.store.home().audit_path()).unwrap() > 3);
     }
 
     #[test]
@@ -428,9 +493,24 @@ mod tests {
         let (_d, b) = setup(Approval::Auto, &[]);
         let r = b.request("bot", "TOKEN", "", Scope::Once, None).unwrap();
         assert_eq!(r.status, Status::Approved);
-        b.run(&r.id, "bot", &echo_env("TOKEN"), None, Duration::from_secs(10)).unwrap();
+        b.run(
+            &r.id,
+            "bot",
+            &echo_env("TOKEN"),
+            None,
+            Duration::from_secs(10),
+        )
+        .unwrap();
         assert_eq!(b.get(&r.id).unwrap().status, Status::Consumed);
-        assert!(b.run(&r.id, "bot", &echo_env("TOKEN"), None, Duration::from_secs(10)).is_err());
+        assert!(b
+            .run(
+                &r.id,
+                "bot",
+                &echo_env("TOKEN"),
+                None,
+                Duration::from_secs(10)
+            )
+            .is_err());
     }
 
     #[test]
@@ -438,17 +518,40 @@ mod tests {
         let (_d, b) = setup(Approval::Auto, &[]);
         let r = b.request("bot", "TOKEN", "", Scope::Ttl, Some(60)).unwrap();
         for _ in 0..3 {
-            b.run(&r.id, "bot", &echo_env("TOKEN"), None, Duration::from_secs(10)).unwrap();
+            b.run(
+                &r.id,
+                "bot",
+                &echo_env("TOKEN"),
+                None,
+                Duration::from_secs(10),
+            )
+            .unwrap();
         }
         b.revoke(&r.id).unwrap();
-        assert!(b.run(&r.id, "bot", &echo_env("TOKEN"), None, Duration::from_secs(10)).is_err());
+        assert!(b
+            .run(
+                &r.id,
+                "bot",
+                &echo_env("TOKEN"),
+                None,
+                Duration::from_secs(10)
+            )
+            .is_err());
     }
 
     #[test]
     fn grant_is_bound_to_its_agent() {
         let (_d, b) = setup(Approval::Auto, &[]);
         let r = b.request("bot", "TOKEN", "", Scope::Once, None).unwrap();
-        assert!(b.run(&r.id, "other", &echo_env("TOKEN"), None, Duration::from_secs(10)).is_err());
+        assert!(b
+            .run(
+                &r.id,
+                "other",
+                &echo_env("TOKEN"),
+                None,
+                Duration::from_secs(10)
+            )
+            .is_err());
         // the failed attempt must not have spent the grant
         assert_eq!(b.get(&r.id).unwrap().status, Status::Approved);
     }
@@ -456,7 +559,9 @@ mod tests {
     #[test]
     fn policy_denies_long_ttl_and_deny_secrets() {
         let (_d, b) = setup(Approval::Auto, &[]);
-        let r = b.request("bot", "TOKEN", "", Scope::Ttl, Some(999_999)).unwrap();
+        let r = b
+            .request("bot", "TOKEN", "", Scope::Ttl, Some(999_999))
+            .unwrap();
         assert_eq!(r.status, Status::Denied);
         let (_d2, b2) = setup(Approval::Deny, &[]);
         let r2 = b2.request("bot", "TOKEN", "", Scope::Once, None).unwrap();
@@ -467,7 +572,15 @@ mod tests {
     fn allowed_commands_are_enforced() {
         let (_d, b) = setup(Approval::Auto, &["curl"]);
         let r = b.request("bot", "TOKEN", "", Scope::Ttl, Some(60)).unwrap();
-        let err = b.run(&r.id, "bot", &echo_env("TOKEN"), None, Duration::from_secs(10)).unwrap_err();
+        let err = b
+            .run(
+                &r.id,
+                "bot",
+                &echo_env("TOKEN"),
+                None,
+                Duration::from_secs(10),
+            )
+            .unwrap_err();
         assert!(err.to_string().contains("not an allowed command"));
     }
 
@@ -491,7 +604,13 @@ mod tests {
         let (_d, b) = setup(Approval::Ask, &["curl"]);
         let text = toml::to_string_pretty(&b.config).unwrap();
         let back: Config = toml::from_str(&text).unwrap();
-        assert_eq!(back.secrets["TOKEN"].allowed_commands, vec!["curl".to_string()]);
-        assert!(matches!(back.secrets["TOKEN"].source, Source::EnvFile { .. }));
+        assert_eq!(
+            back.secrets["TOKEN"].allowed_commands,
+            vec!["curl".to_string()]
+        );
+        assert!(matches!(
+            back.secrets["TOKEN"].source,
+            Source::EnvFile { .. }
+        ));
     }
 }

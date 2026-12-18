@@ -6,8 +6,9 @@ use zeroize::Zeroizing;
 /// Fetch a secret value from its source. The value is wiped from memory when dropped.
 pub fn fetch(name: &str, def: &SecretDef) -> Result<Zeroizing<String>> {
     let value = match &def.source {
-        Source::Env { var } => std::env::var(var)
-            .map_err(|_| Error::Source(format!("'{name}': environment variable {var} is not set")))?,
+        Source::Env { var } => std::env::var(var).map_err(|_| {
+            Error::Source(format!("'{name}': environment variable {var} is not set"))
+        })?,
         Source::EnvFile { path, key } => {
             let text = std::fs::read_to_string(path)
                 .map_err(|e| Error::Source(format!("'{name}': cannot read {path}: {e}")))?;
@@ -54,7 +55,8 @@ pub fn parse_env_file(text: &str, key: &str) -> Option<String> {
         }
         let v = v.trim();
         let quoted = v.len() >= 2
-            && ((v.starts_with('"') && v.ends_with('"')) || (v.starts_with('\'') && v.ends_with('\'')));
+            && ((v.starts_with('"') && v.ends_with('"'))
+                || (v.starts_with('\'') && v.ends_with('\'')));
         let v = if quoted {
             &v[1..v.len() - 1]
         } else if let Some(i) = v.find(" #") {
