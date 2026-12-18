@@ -1,0 +1,16 @@
+[workspace]
+members = ["crates/challa-core", "crates/challa-cli"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.89"
+repository = "https://github.com/NikunjSharma-dev/challa"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
